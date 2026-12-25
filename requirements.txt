@@ -1,0 +1,8 @@
+torch>=2.3
+captum>=0.7
+numpy
+pillow
+scikit-learn
+matplotlib
+tqdm
+pytest
