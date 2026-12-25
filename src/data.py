@@ -35,7 +35,11 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 @dataclass
 class Split:
-    """Images as one uint8 tensor (N, 3, H, W), with labels and source paths."""
+    """Images as one uint8 tensor (N, 3, H, W), with labels and colour-photo paths.
+
+    `paths` always names the original colour photo, even when `images` holds the copies
+    with the background removed. That makes it a stable id for matching the two.
+    """
 
     images: torch.Tensor
     labels: torch.Tensor
@@ -78,10 +82,22 @@ def leaf_group(path, block=10):
     """
     path = Path(path)
     source = path.stem.split("___", 1)
-    match = re.match(r"(.*?)(\d+)", source[1]) if len(source) == 2 else None
+    # Prefer a number after a space, because a source name can hold digits itself:
+    # in 'AB2 Leaf 57' the photo number is 57, not 2.
+    match = None
+    if len(source) == 2:
+        match = re.match(r"(.*?\s)(\d+)", source[1]) or re.match(r"(.*?)(\d+)", source[1])
     if match is None:
         return f"{path.parent.name}/{path.stem}"  # unknown pattern: a group of its own
     return f"{path.parent.name}/{match[1].strip()}/{int(match[2]) // block}"
+
+
+def segmented_copies(class_dir):
+    """Map each colour photo's stem to its copy with the background painted black."""
+    folder = Path(class_dir).parent.parent / "segmented" / Path(class_dir).name
+    if not folder.is_dir():
+        raise FileNotFoundError(f"No segmented images at {folder}")
+    return {f.stem.removesuffix("_final_masked"): f for f in folder.iterdir()}
 
 
 def split_paths(color_dir, max_per_class=1000, fractions=(0.70, 0.15, 0.15), seed=0):
@@ -89,9 +105,11 @@ def split_paths(color_dir, max_per_class=1000, fractions=(0.70, 0.15, 0.15), see
     rng = np.random.default_rng(seed)
     splits = {"train": [], "val": [], "test": []}
     for label, name in enumerate(CLASSES):
+        has_copy = segmented_copies(Path(color_dir) / name)
         groups = defaultdict(list)
         for path in sorted((Path(color_dir) / name).iterdir()):
-            if path.suffix.lower() in IMAGE_SUFFIXES:
+            # Skip a photo with no segmented copy, so both versions hold the same images.
+            if path.suffix.lower() in IMAGE_SUFFIXES and path.stem in has_copy:
                 groups[leaf_group(path)].append(path)
         keys = sorted(groups)
         rng.shuffle(keys)
@@ -121,10 +139,14 @@ def read_image(path, size=128):
         return np.asarray(img, dtype=np.uint8).transpose(2, 0, 1)
 
 
-def load_images(items, size=128, workers=8):
+def load_images(items, size=128, background="original", workers=8):
     """Decode every image once and keep it in memory, so epochs are fast."""
+    files = [path for path, _ in items]
+    if background == "removed":
+        copies = {folder: segmented_copies(folder) for folder in {path.parent for path in files}}
+        files = [copies[path.parent][path.stem] for path in files]
     with ThreadPoolExecutor(workers) as pool:
-        arrays = list(pool.map(lambda item: read_image(item[0], size), items))
+        arrays = list(pool.map(lambda file: read_image(file, size), files))
     return Split(
         images=torch.from_numpy(np.stack(arrays)),
         labels=torch.tensor([label for _, label in items]),
@@ -132,9 +154,10 @@ def load_images(items, size=128, workers=8):
     )
 
 
-def load_splits(data_root, size=128, max_per_class=1000, seed=0):
+def load_splits(data_root, size=128, max_per_class=1000, seed=0, background="original"):
+    """Load train / val / test. The same photos land in the same split for both backgrounds."""
     paths = split_paths(find_color_dir(data_root), max_per_class, seed=seed)
-    return {name: load_images(items, size) for name, items in paths.items()}
+    return {name: load_images(items, size, background) for name, items in paths.items()}
 
 
 def to_float(images):

@@ -5,39 +5,20 @@ without looking at the disease. The dataset also ships 'segmented' copies with t
 background painted black, which gives us leaf masks.
 """
 
-from pathlib import Path
-
 import numpy as np
 import torch.nn.functional as F
 from sklearn.ensemble import RandomForestClassifier
 
-from src.data import Split, load_images
+from src.data import Split
 from src.explain import positive
 
 
-def load_segmented(split, size=128):
-    """Load the background-free copy of each image.
+def leaf_masks(removed, grid=16, threshold=20):
+    """Share of each heatmap cell that is leaf: (N, grid, grid), values in [0, 1].
 
-    Returns the copies and the indices in `split` that have one.
+    `removed` is a split loaded with background="removed", where non-leaf is black.
     """
-    folders, items, kept = {}, [], []
-    for i, path in enumerate(map(Path, split.paths)):
-        folder = path.parent.parent.parent / "segmented" / path.parent.name
-        if folder not in folders:
-            files = folder.iterdir() if folder.is_dir() else []
-            folders[folder] = {f.stem.removesuffix("_final_masked"): f for f in files}
-        match = folders[folder].get(path.stem)
-        if match is not None:
-            items.append((match, int(split.labels[i])))
-            kept.append(i)
-    if not items:
-        raise FileNotFoundError("No segmented copies matched the colour images.")
-    return load_images(items, size), np.array(kept)
-
-
-def leaf_masks(segmented, grid=16, threshold=20):
-    """Share of each heatmap cell that is leaf: (N, grid, grid), values in [0, 1]."""
-    is_leaf = (segmented.images.amax(dim=1, keepdim=True) > threshold).float()
+    is_leaf = (removed.images.amax(dim=1, keepdim=True) > threshold).float()
     return F.adaptive_avg_pool2d(is_leaf, grid)[:, 0].numpy()
 
 
