@@ -2,7 +2,7 @@
 
 When clients in federated learning hold uneven (non-IID) data, do the Grad-CAM explanations of their local models still agree with those of the global model?
 
-**Status:** the centralised baseline and Grad-CAM code are ready. The federated experiments come next. No results yet.
+**Status:** the centralised baseline and Grad-CAM code are ready. The federated experiments come next. No final results yet.
 
 ## Run the baseline
 
@@ -12,8 +12,10 @@ When clients in federated learning hold uneven (non-IID) data, do the Grad-CAM e
 
 ```bash
 pip install -r requirements.txt
-python -m src.train_central --data-root path/to/dataset --out results/central_seed0
+python -m src.train_central --data-root path/to/dataset --out results/central_original_seed0
 ```
+
+Add `--background removed` to train on the copies with a black background.
 
 **Tests** use a small generated dataset, so they need no download: `python -m pytest`
 

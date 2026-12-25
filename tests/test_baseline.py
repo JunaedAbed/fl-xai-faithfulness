@@ -2,17 +2,27 @@ import numpy as np
 import pytest
 import torch
 
-from src.background import background_only_accuracy, heat_on_leaf, leaf_masks, load_segmented
+from src.background import background_only_accuracy, heat_on_leaf, leaf_masks
 from src.data import CLASSES, batches, explanation_indices, leaf_group, load_splits, to_float
-from src.explain import for_display, grad_cam
+from src.explain import for_display, grad_cam, overlay
 from src.models import SmallCNN
 from src.train_central import save_run, scores, train_model
 from tests.fake_plantvillage import make
 
 
 @pytest.fixture(scope="session")
-def splits(tmp_path_factory):
-    return load_splits(make(tmp_path_factory.mktemp("input")), size=64)
+def root(tmp_path_factory):
+    return make(tmp_path_factory.mktemp("input"))
+
+
+@pytest.fixture(scope="session")
+def splits(root):
+    return load_splits(root, size=64)
+
+
+@pytest.fixture(scope="session")
+def removed(root):
+    return load_splits(root, size=64, background="removed")
 
 
 @pytest.fixture(scope="session")
@@ -23,6 +33,8 @@ def trained(splits):
 def test_leaf_group_uses_photo_number():
     a, b, c = (leaf_group(f"color/T/ab12___RS_HL {n}.JPG") for n in (1230, 1239, 1240))
     assert a == b != c
+    # Digits inside the source name are not the photo number.
+    assert leaf_group("color/T/ab___AB2 Leaf 57.JPG") != leaf_group("color/T/ab___AB2 Leaf 81.JPG")
     # A rotated copy stays with its original, and an unknown name is not grouped.
     assert leaf_group("color/T/ff___RS_HL 1230_new30degFlipLR.JPG") == a
     assert leaf_group("color/T/photo1.jpg") != leaf_group("color/T/photo2.jpg")
@@ -86,11 +98,26 @@ def test_training_learns_and_repeats(splits, trained):
     assert again == repeat
 
 
-def test_background_checks(splits, trained):
+def test_both_backgrounds_use_the_same_photos(splits, removed):
+    for name in splits:
+        assert splits[name].paths == removed[name].paths
+        assert torch.equal(splits[name].labels, removed[name].labels)
+    corner = lambda split: split.images[:, :, 0, 0].float().mean()
+    assert corner(removed["test"]) < 5 < 100 < corner(splits["test"])
+
+
+def test_overlay_shows_photo_where_there_is_no_heat():
+    images = torch.full((1, 3, 32, 32), 128, dtype=torch.uint8)
+    maps = np.zeros((1, 16, 16), dtype=np.float32)
+    maps[0, :4, :4] = 1
+    out = overlay(images, maps)[0]
+    np.testing.assert_allclose(out[-1, -1], 128 / 255, atol=1e-6)
+    assert out[0, 0, 0] > out[0, 0, 1] + 0.3  # red where the heat is
+
+
+def test_background_checks(splits, removed, trained):
     test = splits["test"]
-    segmented, kept = load_segmented(test, size=64)
-    assert len(kept) == len(test)
-    masks = leaf_masks(segmented, grid=8)
+    masks = leaf_masks(removed["test"], grid=8)
     on_leaf, area = heat_on_leaf(grad_cam(trained[0], test.images, test.labels), masks)
     assert 0.2 < area.mean() < 0.5
     assert np.nanmean(on_leaf) > area.mean()  # the spots are on the leaf

@@ -1,6 +1,6 @@
 """Train the centralised baseline: one model that sees all the training data.
 
-    python -m src.train_central --data-root /kaggle/input --out results/central_seed0
+    python -m src.train_central --data-root /kaggle/input --out results/central_original_seed0
 """
 
 import argparse
@@ -110,7 +110,8 @@ def save_run(out, model, history, splits, config):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data-root", required=True)
-    p.add_argument("--out", default="results/central_seed0")
+    p.add_argument("--out", default="results/central_original_seed0")
+    p.add_argument("--background", choices=["original", "removed"], default="original")
     p.add_argument("--epochs", type=int, default=20)
     p.add_argument("--lr", type=float, default=0.02)
     p.add_argument("--batch-size", type=int, default=64)
@@ -119,7 +120,8 @@ def main():
     p.add_argument("--split-seed", type=int, default=0, help="keep fixed so every run shares a test set")
     args = p.parse_args()
 
-    splits = load_splits(args.data_root, max_per_class=args.max_per_class, seed=args.split_seed)
+    splits = load_splits(args.data_root, max_per_class=args.max_per_class, seed=args.split_seed,
+                         background=args.background)
     print({name: len(split) for name, split in splits.items()})
     model, history = train_model(splits, args.epochs, args.lr, args.batch_size, args.seed)
     print("test", save_run(args.out, model, history, splits, vars(args)))

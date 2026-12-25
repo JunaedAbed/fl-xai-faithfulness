@@ -38,3 +38,10 @@ def for_display(maps, size=128):
     x = F.interpolate(x, size=(size, size), mode="bilinear", align_corners=False)[:, 0]
     peak = x.amax(dim=(1, 2), keepdim=True).clamp_min(1e-8)
     return (x / peak).numpy()
+
+
+def overlay(images, maps, strength=0.75):
+    """Blend red heat over grey photos: (N, H, W, 3), values in [0, 1]."""
+    grey = images.float().mean(dim=1).div(255).numpy()[..., None]
+    alpha = strength * for_display(maps, images.shape[-1])[..., None]
+    return grey * (1 - alpha) + np.array([0.80, 0.05, 0.05]) * alpha
