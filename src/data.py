@@ -160,6 +160,31 @@ def load_splits(data_root, size=128, max_per_class=1000, seed=0, background="ori
     return {name: load_images(items, size, background) for name, items in paths.items()}
 
 
+def cached_splits(data_root, cache_dir="cache", background="original", size=128,
+                  max_per_class=1000, seed=0):
+    """Decode the photos once, save them as arrays, and return the splits and their folder.
+
+    Every simulated client runs in its own process. Reading these arrays is much faster
+    than decoding thousands of JPEGs in each one.
+    """
+    folder = Path(cache_dir) / f"{background}_{size}px_{max_per_class}max_split{seed}"
+    done = folder / "paths.json"  # written last, so an interrupted save is never reused
+    if not done.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        splits = load_splits(data_root, size, max_per_class, seed, background)
+        for part, split in splits.items():
+            np.save(folder / f"{part}_images.npy", split.images.numpy())
+            np.save(folder / f"{part}_labels.npy", split.labels.numpy())
+        done.write_text(json.dumps({part: split.paths for part, split in splits.items()}))
+    paths = json.loads(done.read_text())
+    splits = {
+        part: Split(torch.from_numpy(np.load(folder / f"{part}_images.npy")),
+                    torch.from_numpy(np.load(folder / f"{part}_labels.npy")), paths[part])
+        for part in ("train", "val", "test")
+    }
+    return splits, folder
+
+
 def to_float(images):
     """uint8 [0, 255] -> float roughly in [-1, 1]. Fixed constants, so no statistics
     about one client's data ever need to be shared."""

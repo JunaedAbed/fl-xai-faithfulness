@@ -2,7 +2,7 @@
 
 When clients in federated learning hold uneven (non-IID) data, do the Grad-CAM explanations of their local models still agree with those of the global model?
 
-**Status:** the centralised baseline and Grad-CAM code are ready. The federated experiments come next. No final results yet.
+**Status:** the baseline, Grad-CAM and federated training code are ready. The agreement metrics and the full set of runs come next. No final results yet.
 
 ## Run the baseline
 
@@ -17,6 +17,16 @@ python -m src.train_central --data-root path/to/dataset --out results/central_or
 
 Add `--background removed` to train on the copies with a black background.
 
+## Run one federated experiment
+
+[`notebooks/02_federated.ipynb`](notebooks/02_federated.ipynb) explains the federated part and runs one seed of each setting. For a single run:
+
+```bash
+python -m src.fl_sim --data-root path/to/dataset --alpha 0.1 --algorithm fedprox
+```
+
+Leave out `--alpha` for an even (IID) split. `--algorithm` is `fedavg`, `fedprox` or `local` (each client trains alone).
+
 **Tests** use a small generated dataset, so they need no download: `python -m pytest`
 
 ## Code
@@ -26,6 +36,9 @@ Add `--background removed` to train on the copies with a black background.
 | `src/data.py` | loads ten tomato classes; splits them while keeping likely photos of one leaf together |
 | `src/models.py` | small CNN with GroupNorm and a 16×16 final feature map |
 | `src/train_central.py` | training, scoring and saving a run |
+| `src/partition.py` | shares the training photos between clients, evenly or by a Dirichlet draw |
+| `src/client.py` | what one client does in a round; adds the FedProx term |
+| `src/fl_sim.py` | runs FedAvg, FedProx or the client-only baseline, and saves every model's heatmaps |
 | `src/explain.py` | Grad-CAM through Captum |
 | `src/background.py` | checks whether the model relies on the photo background |
 

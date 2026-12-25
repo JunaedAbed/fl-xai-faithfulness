@@ -28,15 +28,22 @@ def set_seed(seed):
     torch.backends.cudnn.deterministic = True
 
 
-def train_epoch(model, split, optimizer, batch_size, rng):
-    """One pass over the data. Returns the mean training loss."""
+def train_epoch(model, split, optimizer, batch_size, rng, mu=0.0, anchor=None):
+    """One pass over the data. Returns the mean cross-entropy loss.
+
+    With mu > 0, FedProx's term (mu / 2) * ||w - anchor||^2 is added to the loss. It
+    pulls the weights back towards `anchor`, the global model this client started from.
+    """
     device = next(model.parameters()).device
     model.train()
     total = 0.0
     for x, y in batches(split, batch_size, device, rng):
-        loss = F.cross_entropy(model(x), y)
+        loss = objective = F.cross_entropy(model(x), y)
+        if mu > 0:
+            distance = sum(((w - g) ** 2).sum() for w, g in zip(model.parameters(), anchor))
+            objective = loss + mu / 2 * distance
         optimizer.zero_grad()
-        loss.backward()
+        objective.backward()
         optimizer.step()
         total += loss.item() * len(y)
     return total / len(split)

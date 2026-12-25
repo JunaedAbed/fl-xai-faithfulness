@@ -1,5 +1,6 @@
 torch>=2.3
 captum>=0.7
+flwr[simulation]==1.47.0
 numpy
 pillow
 scikit-learn
