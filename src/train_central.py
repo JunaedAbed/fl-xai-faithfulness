@@ -15,7 +15,7 @@ import torch
 import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix, f1_score
 
-from src.data import CLASSES, batches, explanation_indices, load_splits, save_split_manifest
+from src.data import CLASSES, batches, cached_splits, explanation_indices, save_split_manifest
 from src.explain import grad_cam
 from src.models import SmallCNN
 
@@ -125,10 +125,11 @@ def main():
     p.add_argument("--max-per-class", type=int, default=1000)
     p.add_argument("--seed", type=int, default=0, help="model initialisation and batch order")
     p.add_argument("--split-seed", type=int, default=0, help="keep fixed so every run shares a test set")
+    p.add_argument("--cache", default="cache")
     args = p.parse_args()
 
-    splits = load_splits(args.data_root, max_per_class=args.max_per_class, seed=args.split_seed,
-                         background=args.background)
+    splits, _ = cached_splits(args.data_root, args.cache, args.background,
+                              max_per_class=args.max_per_class, seed=args.split_seed)
     print({name: len(split) for name, split in splits.items()})
     model, history = train_model(splits, args.epochs, args.lr, args.batch_size, args.seed)
     print("test", save_run(args.out, model, history, splits, vars(args)))
