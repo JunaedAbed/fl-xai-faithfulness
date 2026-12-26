@@ -55,7 +55,7 @@ def main(argv=None):
     p.add_argument("--results", default="results")
     p.add_argument("--cache", default="cache")
     p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    p.add_argument("--rounds", type=int, default=20, help="rounds, and epochs for the centralised model")
+    p.add_argument("--rounds", type=int, default=40, help="rounds, and epochs for the centralised model")
     p.add_argument("--max-hours", type=float, default=10.5, help="start no new run after this long")
     args = p.parse_args(argv)
 
