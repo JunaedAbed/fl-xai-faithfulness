@@ -1,0 +1,23 @@
+{
+  "config": {
+    "data_root": "/kaggle/input",
+    "out": "results/central_removed_seed0",
+    "background": "removed",
+    "epochs": 40,
+    "lr": 0.02,
+    "batch_size": 64,
+    "max_per_class": 1000,
+    "seed": 0,
+    "split_seed": 0,
+    "cache": "/tmp/fl_cache"
+  },
+  "split_sizes": {
+    "train": 6426,
+    "val": 1462,
+    "test": 1456
+  },
+  "test": {
+    "accuracy": 0.9134615384615384,
+    "macro_f1": 0.9186842418297505
+  }
+}
